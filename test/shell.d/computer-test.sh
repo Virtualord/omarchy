@@ -1070,6 +1070,24 @@ for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
 # A key goes only to the server it was set with.
 with patch.dict(os.environ, {"OMARCHY_COMPUTER_URL": "https://a.example/v1", "OMARCHY_COMPUTER_API_KEY": "secret"}):
   assert [pilot.find_model(url, "m").key for url in (None, "https://a.example/v2", "https://b.example/v1")] == ["secret", "secret", ""]
+# A model added from a server Omarchy doesn't run is only used when it's named, even as the one running.
+import tempfile
+with tempfile.TemporaryDirectory() as home, patch.object(pilot.Path, "home", return_value=pilot.Path(home)), \
+     patch.dict(os.environ, {"OMARCHY_COMPUTER_URL": "", "OMARCHY_COMPUTER_MODEL": ""}):
+  state = pilot.Path(home, ".local/state/omarchy/agent-local/status.json")
+  state.parent.mkdir(parents=True)
+  row = {"unit": "active", "kind": "text", "endpoint": "http://127.0.0.1:11429/v1"}
+  models = {"ext-vllm-chat": {**row, "external": True}, "ours": row}
+  state.write_text(_json.dumps({"models": models}))
+  assert [pilot.find_model(None, name).model for name in (None, "ext-vllm-chat")] == ["ours", "ext-vllm-chat"]
+  with patch.dict(os.environ, {"OMARCHY_COMPUTER_MODEL": "ext-vllm-chat"}):
+    assert pilot.find_model(None, None).model == "ext-vllm-chat"
+  state.write_text(_json.dumps({"models": {"ext-vllm-chat": models["ext-vllm-chat"]}}))
+  try:
+    pilot.find_model(None, None)
+    raise AssertionError("a model added from another server should not be picked by itself")
+  except pilot.ComputerError:
+    pass
 # A model that would think to itself first has its answer begun for it, but is let think after a step that went wrong.
 # A server that cannot say how the model reads a conversation, or a model that reads it otherwise, is asked as any.
 import http.server, threading

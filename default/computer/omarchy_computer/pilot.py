@@ -296,8 +296,9 @@ def find_model(url: str | None, model: str | None) -> Model:
     status = json.loads((Path.home() / ".local/state/omarchy/agent-local/status.json").read_text())
     models = status["models"]
     order = sorted(models, key=lambda name: name != status.get("last"))
+    # One added from a server Omarchy doesn't run sees the screen only when it's asked for by name.
     name = next(n for n in order if models[n].get("unit") == "active" and models[n].get("kind", "text") == "text"
-                and models[n].get("endpoint") and (not model or n == model))
+                and models[n].get("endpoint") and (n == model if model else models[n].get("external") is not True))
   except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
     raise ComputerError("No local model is running: start one with omarchy-local-ai, or give --url and --model") from None
   try:
